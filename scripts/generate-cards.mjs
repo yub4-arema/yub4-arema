@@ -51,7 +51,7 @@ async function fetchData() {
           repositories(first: 100, after: $after, ownerAffiliations: OWNER, privacy: PUBLIC, isFork: false) {
             totalCount
             pageInfo { hasNextPage endCursor }
-            nodes { nameWithOwner stargazerCount primaryLanguage { name } }
+            nodes { stargazerCount }
           }
         }
       }`,
@@ -80,14 +80,14 @@ async function fetchData() {
     totalCommits += yearData[`y${y}`].totalCommitContributions;
   }
 
-  // 過去1年のコミット: 時間帯と言語を数える (各リポジトリの既定ブランチのみ)
+  // 過去1年のコミット: 時間帯を数える (各リポジトリの既定ブランチのみ)
   const since = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString();
   const contributed = await gql(
     `query($login: String!) {
       user(login: $login) {
         contributionsCollection {
           commitContributionsByRepository(maxRepositories: 100) {
-            repository { name owner { login } primaryLanguage { name } }
+            repository { name owner { login } }
           }
         }
       }
@@ -95,7 +95,6 @@ async function fetchData() {
     { login: USER },
   );
   const hours = Array(24).fill(0);
-  const commitLanguages = new Map();
   for (const { repository: r } of contributed.user.contributionsCollection.commitContributionsByRepository) {
     let after = null;
     do {
@@ -116,17 +115,9 @@ async function fetchData() {
       if (!history) break;
       for (const { committedDate } of history.nodes) {
         hours[(new Date(committedDate).getUTCHours() + UTC_OFFSET) % 24] += 1;
-        const lang = r.primaryLanguage?.name;
-        if (lang) commitLanguages.set(lang, (commitLanguages.get(lang) ?? 0) + 1);
       }
       after = history.pageInfo.hasNextPage ? history.pageInfo.endCursor : null;
     } while (after);
-  }
-
-  const repoLanguages = new Map();
-  for (const r of repos) {
-    const lang = r.primaryLanguage?.name;
-    if (lang) repoLanguages.set(lang, (repoLanguages.get(lang) ?? 0) + 1);
   }
 
   const days = user.contributionsCollection.contributionCalendar.weeks.flatMap((w) => w.contributionDays);
@@ -144,8 +135,6 @@ async function fetchData() {
     totalCommits,
     days,
     hours,
-    repoLanguages,
-    commitLanguages,
   };
 }
 
@@ -158,48 +147,56 @@ const fmt = (n) => (n >= 10000 ? `${(n / 1000).toFixed(1)}k` : n.toLocaleString(
 function niceMax(v) {
   const raw = Math.max(1, v) / 4;
   const pow = 10 ** Math.floor(Math.log10(raw));
-  for (const m of [1, 2, 2.5, 5, 10]) {
+  for (const m of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) {
     const step = m * pow;
     if (step >= raw && Number.isInteger(step)) return step * 4;
   }
   return 40 * pow;
 }
 
-// <img> で表示される SVG は外のフォントを読めないので、ASCII だけに絞ったフォントを埋め込む
+// <img> で表示される SVG は外のフォントを読めないので、使う文字だけに絞ったフォントを埋め込む
+// PROFILE の日本語を変えたら、その文字を含めて作り直す (scripts/fonts/README.md)
 const fontData = async (file) =>
   (await readFile(new URL(`./fonts/${file}`, import.meta.url))).toString("base64");
-const FONT_REGULAR = await fontData("ZenKakuGothicNew-Regular-ascii.woff2");
-const FONT_BOLD = await fontData("ZenKakuGothicNew-Bold-ascii.woff2");
+const FONT_REGULAR = await fontData("ZenKakuGothicNew-Regular-subset.woff2");
+const FONT_MEDIUM = await fontData("ZenKakuGothicNew-Medium-subset.woff2");
+const FONT_BOLD = await fontData("ZenKakuGothicNew-Bold-subset.woff2");
 
 // ポートフォリオの global.css / 各コンポーネントと同じ値
 //   ink #111111、本文 text-ink/70、補足 text-xs text-ink/50 tabular-nums、区切り border-ink/10、面 bg-ink/5
-//   見出し font-bold tracking-wide (セクション 2.5rem / 小見出し 1.35rem)
+//   見出し font-bold tracking-wide 1.35rem (Favorites / Timeline と同じ小見出し)、数字は Works の作品名 (text-xl font-bold)、項目は text-sm font-medium
 // ダークモードでは ink を GitHub の文字色に置き換える
 const STYLE = `
   @font-face { font-family: "ZKG"; font-weight: 400; src: url(data:font/woff2;base64,${FONT_REGULAR}) format("woff2"); }
+  @font-face { font-family: "ZKG"; font-weight: 500; src: url(data:font/woff2;base64,${FONT_MEDIUM}) format("woff2"); }
   @font-face { font-family: "ZKG"; font-weight: 700; src: url(data:font/woff2;base64,${FONT_BOLD}) format("woff2"); }
   text { font-family: "ZKG", "Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", sans-serif; fill: #111111; font-size: 16px; }
-  .h2 { font-size: 34px; font-weight: 700; letter-spacing: 0.025em; }
+  .name { font-size: 44px; font-weight: 700; letter-spacing: 0.03em; }
+  .handle { font-size: 15.7px; font-weight: 500; fill-opacity: 0.82; }
+  .tagline { font-size: 20px; }
+  .aff { font-size: 13.6px; fill-opacity: 0.6; }
   .h3 { font-size: 21.6px; font-weight: 700; letter-spacing: 0.025em; }
-  .big { font-size: 30px; font-weight: 700; }
-  .strong { font-size: 16.8px; font-weight: 700; }
-  .body { font-size: 15px; fill-opacity: 0.7; }
+  .big { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .item { font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .body { font-size: 14px; fill-opacity: 0.7; }
   .meta { font-size: 12px; fill-opacity: 0.5; font-variant-numeric: tabular-nums; }
-  .ink { fill: #111111; }
-  .line { stroke: #111111; stroke-width: 2; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+  .ink { fill: #111111; fill-opacity: 0.8; }
+  .line { stroke: #111111; stroke-opacity: 0.8; stroke-width: 1.5; fill: none; stroke-linejoin: round; stroke-linecap: round; }
   .area { fill: #111111; fill-opacity: 0.05; }
   .rule { stroke: #111111; stroke-opacity: 0.1; }
   .track { fill: #111111; fill-opacity: 0.05; }
+  .glyph { fill: #111111; }
   @media (prefers-color-scheme: dark) {
     text, .ink { fill: #e6edf3; }
     .line { stroke: #e6edf3; }
     .area { fill: #e6edf3; fill-opacity: 0.08; }
     .rule { stroke: #e6edf3; stroke-opacity: 0.15; }
     .track { fill: #e6edf3; fill-opacity: 0.08; }
+    .glyph { fill: #e6edf3; }
   }
 `;
 
-const X = 8; // 左端。カードどうしの見出しの位置をそろえる
+const X = 0; // 左端。README の SNS アイコンや本文の左端とそろえる
 
 function svg(width, height, label, body) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}">
@@ -222,19 +219,20 @@ function vBar(x, base, w, h) {
 
 function summaryCard(d) {
   const W = 840;
-  const H = 260;
+  const H = 236;
   const years = Math.max(0, Math.floor((Date.now() - d.createdAt) / (365.25 * 24 * 3600 * 1000)));
   const stats = [
     [fmt(d.totalContributions), "contributions"],
     [String(d.publicRepos), "public repos"],
     [years === 0 ? "< 1" : String(years), years === 1 ? "year on GitHub" : "years on GitHub"],
   ];
-  let body = `<text class="h2" x="${X}" y="44">Contributions</text>`;
+  let body = `<text class="h3" x="${X}" y="30">Contributions</text>`;
+  body += `<text class="meta" x="${X}" y="52">public activity</text>`;
   stats.forEach(([v, l], i) => {
-    const y = 76 + i * 60;
-    body += `<line class="rule" x1="${X}" x2="210" y1="${y}" y2="${y}"/>`;
-    body += `<text class="big" x="${X}" y="${y + 34}">${esc(v)}</text>`;
-    body += `<text class="meta" x="${X}" y="${y + 52}">${esc(l)}</text>`;
+    const y = 70 + i * 52;
+    body += `<text class="big" x="${X}" y="${y + 26}">${esc(v)}</text>`;
+    body += `<text class="meta" x="${X}" y="${y + 42}">${esc(l)}</text>`;
+    body += `<line class="rule" x1="${X}" x2="200" y1="${y + 52}" y2="${y + 52}"/>`;
   });
 
   // 過去1年を週ごとに合計した面グラフ
@@ -243,14 +241,14 @@ function summaryCard(d) {
     const chunk = d.days.slice(i, i + 7);
     weeks.push({ date: chunk[0].date, count: chunk.reduce((s, x) => s + x.contributionCount, 0) });
   }
-  const px = 270;
+  const px = 260;
   const pw = W - px - 44;
-  const py = 84;
-  const ph = 132;
+  const py = 80;
+  const ph = 118;
   const max = niceMax(Math.max(1, ...weeks.map((w) => w.count)));
   const xAt = (i) => px + (pw * i) / Math.max(1, weeks.length - 1);
   const yAt = (v) => py + ph - (ph * v) / max;
-  body += `<text class="meta" x="${px}" y="64">per week · last year</text>`;
+  body += `<text class="meta" x="${px}" y="52">per week · last year</text>`;
   for (let t = 0; t <= 4; t++) {
     const v = (max * t) / 4;
     const y = yAt(v);
@@ -272,35 +270,9 @@ function summaryCard(d) {
   return svg(W, H, `Contributions: ${d.totalContributions} contributions, ${d.publicRepos} public repos`, body);
 }
 
-function languagesCard(title, sub, map, unit) {
-  const W = 410;
-  const H = 290;
-  const sorted = [...map.entries()].sort((a, b) => b[1] - a[1]);
-  const top = sorted.slice(0, 5);
-  const rest = sorted.slice(5).reduce((s, [, v]) => s + v, 0);
-  if (rest > 0) top.push(["Other", rest]);
-  const max = Math.max(1, ...top.map(([, v]) => v));
-  let body = `<text class="h3" x="${X}" y="30">${esc(title)}</text>`;
-  body += `<text class="meta" x="${X}" y="52">${esc(sub)}</text>`;
-  const right = W - 16;
-  top.forEach(([name, v], i) => {
-    const y = 70 + i * 36;
-    body += `<text class="strong" x="${X}" y="${y + 22}">${esc(name)}</text>`;
-    body += `<text class="meta" x="${right}" y="${y + 22}" text-anchor="end">${fmt(v)} ${unit}</text>`;
-    // 名前と数のあいだに細い棒を置く
-    const bx = 140;
-    const bw = right - 84 - bx;
-    body += rect("track", bx, y + 15, bw, 4, 2);
-    body += rect("ink", bx, y + 15, (bw * v) / max, 4, 2);
-    body += `<line class="rule" x1="${X}" x2="${right}" y1="${y + 36}" y2="${y + 36}"/>`;
-  });
-  if (top.length === 0) body += `<text class="meta" x="${X}" y="90">no data</text>`;
-  return svg(W, H, `${title} (${sub}): ${top.map(([n, v]) => `${n} ${v} ${unit}`).join(", ")}`, body);
-}
-
 function statsCard(d) {
   const W = 410;
-  const H = 290;
+  const H = 270;
   const rows = [
     ["Stars", d.stars],
     ["Commits", d.totalCommits],
@@ -314,7 +286,7 @@ function statsCard(d) {
   rows.forEach(([label, v], i) => {
     const y = 70 + i * 36;
     body += `<text class="body" x="${X}" y="${y + 22}">${label}</text>`;
-    body += `<text class="strong" x="${right}" y="${y + 22}" text-anchor="end">${fmt(v)}</text>`;
+    body += `<text class="item" x="${right}" y="${y + 22}" text-anchor="end">${fmt(v)}</text>`;
     body += `<line class="rule" x1="${X}" x2="${right}" y1="${y + 36}" y2="${y + 36}"/>`;
   });
   return svg(W, H, `Stats: ${rows.map(([l, v]) => `${l} ${v}`).join(", ")}`, body);
@@ -322,14 +294,14 @@ function statsCard(d) {
 
 function hoursCard(hours) {
   const W = 410;
-  const H = 290;
+  const H = 270;
   const px = 40;
   const pw = W - px - 16;
   const py = 84;
-  const ph = 160;
+  const ph = 140;
   const max = niceMax(Math.max(1, ...hours));
   const slot = pw / 24;
-  const bw = slot - 3; // 隣の棒とのすき間
+  const bw = slot - 4; // 隣の棒とのすき間
   let body = `<text class="h3" x="${X}" y="30">Commits</text>`;
   body += `<text class="meta" x="${X}" y="52">per hour of day (UTC+${UTC_OFFSET}) · last year</text>`;
   for (let t = 0; t <= 4; t++) {
@@ -338,7 +310,7 @@ function hoursCard(hours) {
     body += `<text class="meta" x="${px - 8}" y="${y + 4}" text-anchor="end">${fmt((max * t) / 4)}</text>`;
   }
   hours.forEach((v, h) => {
-    body += vBar(px + h * slot + 1.5, py + ph, bw, (ph * v) / max);
+    body += vBar(px + h * slot + 2, py + ph, bw, (ph * v) / max);
   });
   for (const h of [0, 6, 12, 18, 23]) {
     body += `<text class="meta" x="${px + h * slot + slot / 2}" y="${py + ph + 20}" text-anchor="middle">${h}</text>`;
@@ -346,16 +318,62 @@ function hoursCard(hours) {
   return svg(W, H, `Commits per hour of day (UTC+${UTC_OFFSET}): ${hours.join(", ")}`, body);
 }
 
+// ---------- 見出しと SNS ----------
+
+// ポートフォリオの src/content/profile.md と同じ内容
+const PROFILE = {
+  name: "湯葉あれま",
+  handle: "@yub4-arema",
+  tagline: "プログラミングができない",
+  affiliation: ["電気通信大学 情報理工学域 Ⅰ類", "ベンチャー工房 帰属 team411"],
+};
+
+// Hero の文字の大きさと濃さ (hero-name / hero-id / hero-tagline / hero-affiliation) に合わせる
+function headerCard(p) {
+  const W = 840;
+  const H = 150;
+  let body = `<text class="name" x="${X}" y="52">${esc(p.name)}</text>`;
+  body += `<text class="handle" x="${X}" y="80">${esc(p.handle)}</text>`;
+  body += `<text class="tagline" x="${X}" y="114">${esc(p.tagline)}</text>`;
+  body += `<text class="aff" x="${X}" y="140">${p.affiliation.map(esc).join("　·　")}</text>`;
+  return svg(W, H, `${p.name} ${p.handle} — ${p.tagline} / ${p.affiliation.join(" / ")}`, body);
+}
+
+// アイコンは各サービスのロゴを 1 色にしたもの (24x24 の座標)
+const SNS = {
+  github:
+    '<path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6 0-3.2 0 0 1-.3 3.4 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.8 0 3.2.9.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1 .9 2.2v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3"/>',
+  x: '<path d="M18.9 1.2h3.7l-8 9.1L24 22.8h-7.4l-5.8-7.6-6.6 7.6H.5l8.6-9.8L0 1.2h7.6l5.2 6.9zm-1.3 19.5h2L6.5 3.2H4.3z"/>',
+  zenn: '<path d="M.3 22.6h5c.3 0 .5-.1.6-.3L19.7 1.5c.2-.3 0-.6-.4-.6h-4.7c-.2 0-.4.1-.6.3L.1 22.2c-.1.2 0 .4.2.4zm17.1-.4 6.5-10.3c.2-.3 0-.7-.4-.7h-4.7c-.2 0-.4.1-.5.2l-6.6 10.6c-.2.3 0 .6.3.6h4.8c.3 0 .5-.1.6-.4z"/>',
+  note: '<path d="M5.7 18.3V7c0-.5.4-1 1-1h2.6c.5 0 .9.3 1 .8l.1.9a5.4 5.4 0 0 1 4.4-2c2.9 0 4.4 1.9 4.4 5v7.6h-4.1v-6.9c0-1.4-.8-2.2-2.1-2.2-1.5 0-2.4 1-2.4 2.6v6.5z"/>',
+  youtube:
+    '<path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6z"/>',
+};
+
+// sns.astro と同じ角丸 (0.75rem) の四角。色は付けず、面は bg-ink/5
+function snsTile(name, glyph) {
+  return svg(
+    46,
+    46,
+    name,
+    `<rect class="track" x="0" y="0" width="46" height="46" rx="12"/><g class="glyph" transform="translate(13 13) scale(0.833)">${glyph}</g>`,
+  );
+}
+
 const data = await fetchData();
 await mkdir(OUT, { recursive: true });
 const cards = {
+  "header.svg": headerCard(PROFILE),
   "summary.svg": summaryCard(data),
-  "languages-repo.svg": languagesCard("Languages", "by repository", data.repoLanguages, "repos"),
-  "languages-commit.svg": languagesCard("Languages", "by commit · last year", data.commitLanguages, "commits"),
   "stats.svg": statsCard(data),
   "commits-hour.svg": hoursCard(data.hours),
 };
 for (const [file, content] of Object.entries(cards)) {
   await writeFile(new URL(file, OUT), content);
+}
+const SNS_OUT = new URL("../assets/sns/", import.meta.url);
+await mkdir(SNS_OUT, { recursive: true });
+for (const [name, glyph] of Object.entries(SNS)) {
+  await writeFile(new URL(`${name}.svg`, SNS_OUT), snsTile(name, glyph));
 }
 console.log(`wrote ${Object.keys(cards).length} cards for ${data.login}`);
