@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="410" height="260" viewBox="0 0 410 260" role="img" aria-label="Top Languages: JavaScript 52 commits, Astro 49 commits, TypeScript 48 commits, CMake 12 commits, Kotlin 10 commits, Other 13 commits">
+<title>Top Languages: JavaScript 52 commits, Astro 49 commits, TypeScript 48 commits, CMake 12 commits, Kotlin 10 commits, Other 13 commits</title>
+<style>
+  text { font-family: "Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", -apple-system, "Segoe UI", sans-serif; fill: #111111; }
+  .title { font-size: 20px; font-weight: 700; letter-spacing: 0.03em; }
+  .muted { fill-opacity: 0.5; font-size: 11px; }
+  .body { fill-opacity: 0.7; font-size: 14px; }
+  .value { font-size: 14px; font-weight: 700; }
+  .big { font-size: 26px; font-weight: 700; }
+  .num { font-variant-numeric: tabular-nums; }
+  .rule { stroke: #111111; stroke-opacity: 0.1; }
+  .acc { fill: #a60a0a; }
+  .acc-line { stroke: #a60a0a; fill: none; stroke-width: 2; stroke-linejoin: round; }
+  .acc-area { fill: #a60a0a; fill-opacity: 0.1; }
+  .track { fill: #111111; fill-opacity: 0.05; }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #e6edf3; }
+    .rule { stroke: #e6edf3; stroke-opacity: 0.15; }
+    .acc { fill: #e04848; }
+    .acc-line { stroke: #e04848; }
+    .acc-area { fill: #e04848; fill-opacity: 0.15; }
+    .track { fill: #e6edf3; fill-opacity: 0.08; }
+  }
+</style>
+<text class="title" x="24" y="40">Top Languages</text><text class="muted" x="24" y="60">by commit · last year</text><text class="body" x="24" y="103">JavaScript</text><path class="acc" d="M134,92 H342 Q346,92 346,96 V102 Q346,106 342,106 H134 Z"/><text class="value num" x="354" y="104">52</text><text class="body" x="24" y="131">Astro</text><path class="acc" d="M134,120 H329.7692307692308 Q333.7692307692308,120 333.7692307692308,124 V130 Q333.7692307692308,134 329.7692307692308,134 H134 Z"/><text class="value num" x="341.7692307692308" y="132">49</text><text class="body" x="24" y="159">TypeScript</text><path class="acc" d="M134,148 H325.6923076923077 Q329.6923076923077,148 329.6923076923077,152 V158 Q329.6923076923077,162 325.6923076923077,162 H134 Z"/><text class="value num" x="337.6923076923077" y="160">48</text><text class="body" x="24" y="187">CMake</text><path class="acc" d="M134,176 H178.9230769230769 Q182.9230769230769,176 182.9230769230769,180 V186 Q182.9230769230769,190 178.9230769230769,190 H134 Z"/><text class="value num" x="190.9230769230769" y="188">12</text><text class="body" x="24" y="215">Kotlin</text><path class="acc" d="M134,204 H170.76923076923077 Q174.76923076923077,204 174.76923076923077,208 V214 Q174.76923076923077,218 170.76923076923077,218 H134 Z"/><text class="value num" x="182.76923076923077" y="216">10</text><text class="body" x="24" y="243">Other</text><path class="acc" d="M134,232 H183 Q187,232 187,236 V242 Q187,246 183,246 H134 Z"/><text class="value num" x="195" y="244">13</text>
+</svg>

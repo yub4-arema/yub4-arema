@@ -1,27 +1,37 @@
 <div align="center">
 
-<a href="https://yub4-arema-portfolio-one.vercel.app/"><img src="./assets/hero.webp" width="100%" alt="湯葉あれま @yub4-arema — プログラミングができない / 電気通信大学 情報理工学域 Ⅰ類 / ベンチャー工房 帰属 team411"></a>
+<h1>湯葉あれま</h1>
 
-<a href="https://github.com/yub4-arema"><img src="./assets/sns/github.png" width="46" alt="GitHub"></a>&nbsp;
-<a href="https://twitter.com/yub4_arema"><img src="./assets/sns/x.png" width="46" alt="X"></a>&nbsp;
-<a href="https://zenn.dev/yub4_arema"><img src="./assets/sns/zenn.png" width="46" alt="Zenn"></a>&nbsp;
-<a href="https://note.com/yub4_arema"><img src="./assets/sns/note.png" width="46" alt="note"></a>&nbsp;
-<a href="https://www.youtube.com/@湯葉あれま"><img src="./assets/sns/youtube.png" width="46" alt="YouTube"></a>
+<sub>@yub4-arema</sub>
+
+プログラミングができない
+
+<sub>電気通信大学 情報理工学域 Ⅰ類　·　[ベンチャー工房 帰属 team411](https://team411.net)</sub>
+
+<br>
+
+<a href="https://github.com/yub4-arema"><img src="./assets/sns/github.png" width="40" alt="GitHub"></a>&nbsp;
+<a href="https://twitter.com/yub4_arema"><img src="./assets/sns/x.png" width="40" alt="X"></a>&nbsp;
+<a href="https://zenn.dev/yub4_arema"><img src="./assets/sns/zenn.png" width="40" alt="Zenn"></a>&nbsp;
+<a href="https://note.com/yub4_arema"><img src="./assets/sns/note.png" width="40" alt="note"></a>&nbsp;
+<a href="https://www.youtube.com/@湯葉あれま"><img src="./assets/sns/youtube.png" width="40" alt="YouTube"></a>
 
 </div>
 
 <br>
 
-## About
+<img src="./assets/cards/summary.svg" width="100%" alt="コントリビューションの概要">
 
-Web やちょっとした道具を、気が向いたときに作っています。
+<img src="./assets/cards/languages-repo.svg" width="49%" alt="リポジトリ数で見た言語"> <img src="./assets/cards/languages-commit.svg" width="49%" alt="コミット数で見た言語">
+
+<img src="./assets/cards/stats.svg" width="49%" alt="統計"> <img src="./assets/cards/commits-hour.svg" width="49%" alt="時間帯ごとのコミット数">
 
 <br>
 
-### Tech
+## Languages and Tools
 
-TypeScript / JavaScript / Python / Kotlin / Astro
+<img src="https://skillicons.dev/icons?i=ts,js,python,kotlin,php,astro,react,tailwind,vercel,git&perline=10" height="44" alt="TypeScript, JavaScript, Python, Kotlin, PHP, Astro, React, Tailwind CSS, Vercel, Git">
 
 ---
 
-<sub>**湯葉あれま** · @yub4-arema　|　[Portfolio](https://yub4-arema-portfolio-one.vercel.app/)</sub>
+<sub>[Portfolio](https://yub4-arema-portfolio-one.vercel.app/)</sub>
