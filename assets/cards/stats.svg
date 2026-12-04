@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="410" height="260" viewBox="0 0 410 260" role="img" aria-label="Stats: Total Stars 2, Total Commits 296, Total PRs 154, Total Issues 126, Contributed to 10">
-<title>Stats: Total Stars 2, Total Commits 296, Total PRs 154, Total Issues 126, Contributed to 10</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="410" height="260" viewBox="0 0 410 260" role="img" aria-label="Stats: Total Stars 2, Total Commits 297, Total PRs 42, Total Issues 29, Contributed to 3">
+<title>Stats: Total Stars 2, Total Commits 297, Total PRs 42, Total Issues 29, Contributed to 3</title>
 <style>
   text { font-family: "Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", -apple-system, "Segoe UI", sans-serif; fill: #111111; }
   .title { font-size: 20px; font-weight: 700; letter-spacing: 0.03em; }
@@ -22,5 +22,5 @@
     .track { fill: #e6edf3; fill-opacity: 0.08; }
   }
 </style>
-<text class="title" x="24" y="40">Stats</text><text class="muted" x="24" y="60">public activity</text><text class="body" x="24" y="98">Total Stars</text><text class="value num" x="386" y="98" text-anchor="end">2</text><line class="rule" x1="24" x2="386" y1="110" y2="110"/><text class="body" x="24" y="132">Total Commits</text><text class="value num" x="386" y="132" text-anchor="end">296</text><line class="rule" x1="24" x2="386" y1="144" y2="144"/><text class="body" x="24" y="166">Total PRs</text><text class="value num" x="386" y="166" text-anchor="end">154</text><line class="rule" x1="24" x2="386" y1="178" y2="178"/><text class="body" x="24" y="200">Total Issues</text><text class="value num" x="386" y="200" text-anchor="end">126</text><line class="rule" x1="24" x2="386" y1="212" y2="212"/><text class="body" x="24" y="234">Contributed to</text><text class="value num" x="386" y="234" text-anchor="end">10</text>
+<text class="title" x="24" y="40">Stats</text><text class="muted" x="24" y="60">public activity</text><text class="body" x="24" y="98">Total Stars</text><text class="value num" x="386" y="98" text-anchor="end">2</text><line class="rule" x1="24" x2="386" y1="110" y2="110"/><text class="body" x="24" y="132">Total Commits</text><text class="value num" x="386" y="132" text-anchor="end">297</text><line class="rule" x1="24" x2="386" y1="144" y2="144"/><text class="body" x="24" y="166">Total PRs</text><text class="value num" x="386" y="166" text-anchor="end">42</text><line class="rule" x1="24" x2="386" y1="178" y2="178"/><text class="body" x="24" y="200">Total Issues</text><text class="value num" x="386" y="200" text-anchor="end">29</text><line class="rule" x1="24" x2="386" y1="212" y2="212"/><text class="body" x="24" y="234">Contributed to</text><text class="value num" x="386" y="234" text-anchor="end">3</text>
 </svg>
