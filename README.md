@@ -26,12 +26,6 @@
 
 <img src="./assets/cards/stats.svg" width="49%" alt="統計"> <img src="./assets/cards/commits-hour.svg" width="49%" alt="時間帯ごとのコミット数">
 
-<br>
-
-## Languages and Tools
-
-<img src="https://skillicons.dev/icons?i=ts,js,python,kotlin,php,astro,react,tailwind,vercel,git&perline=10" height="44" alt="TypeScript, JavaScript, Python, Kotlin, PHP, Astro, React, Tailwind CSS, Vercel, Git">
-
 ---
 
-<sub>[Portfolio](https://yub4-arema-portfolio-one.vercel.app/)</sub>
+<sub>**湯葉あれま** · @yub4-arema　　[Portfolio](https://yub4-arema-portfolio-one.vercel.app/) · [X](https://twitter.com/yub4_arema) · [Zenn](https://zenn.dev/yub4_arema) · [note](https://note.com/yub4_arema) · [YouTube](https://www.youtube.com/@湯葉あれま) · [Sizu.me](https://sizu.me/yub4_arema)</sub>

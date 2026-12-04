@@ -1,7 +1,7 @@
 // プロフィール README の統計カードを GitHub API から作って assets/cards/ に書き出す
 // 使い方: GITHUB_TOKEN=... node scripts/generate-cards.mjs [ユーザー名]
-// 見た目はポートフォリオ (yub4-arema-portfolio) に合わせる: 白地にフラット、枠や影なし、強調は crimson
-import { mkdir, writeFile } from "node:fs/promises";
+// 見た目はポートフォリオ (yub4-arema-portfolio) の白地の部分に合わせる: ink 1色、細い線で区切る、Zen Kaku Gothic New
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 const USER = process.argv[2] ?? process.env.GITHUB_USER ?? "yub4-arema";
 const TOKEN = process.env.GITHUB_TOKEN;
@@ -165,29 +165,41 @@ function niceMax(v) {
   return 40 * pow;
 }
 
-// 色はポートフォリオの global.css の @theme と同じ。ダークモードは crimson-light を使う
+// <img> で表示される SVG は外のフォントを読めないので、ASCII だけに絞ったフォントを埋め込む
+const fontData = async (file) =>
+  (await readFile(new URL(`./fonts/${file}`, import.meta.url))).toString("base64");
+const FONT_REGULAR = await fontData("ZenKakuGothicNew-Regular-ascii.woff2");
+const FONT_BOLD = await fontData("ZenKakuGothicNew-Bold-ascii.woff2");
+
+// ポートフォリオの global.css / 各コンポーネントと同じ値
+//   ink #111111、本文 text-ink/70、補足 text-xs text-ink/50 tabular-nums、区切り border-ink/10、面 bg-ink/5
+//   見出し font-bold tracking-wide (セクション 2.5rem / 小見出し 1.35rem)
+// ダークモードでは ink を GitHub の文字色に置き換える
 const STYLE = `
-  text { font-family: "Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", -apple-system, "Segoe UI", sans-serif; fill: #111111; }
-  .title { font-size: 20px; font-weight: 700; letter-spacing: 0.03em; }
-  .muted { fill-opacity: 0.5; font-size: 11px; }
-  .body { fill-opacity: 0.7; font-size: 14px; }
-  .value { font-size: 14px; font-weight: 700; }
-  .big { font-size: 26px; font-weight: 700; }
-  .num { font-variant-numeric: tabular-nums; }
+  @font-face { font-family: "ZKG"; font-weight: 400; src: url(data:font/woff2;base64,${FONT_REGULAR}) format("woff2"); }
+  @font-face { font-family: "ZKG"; font-weight: 700; src: url(data:font/woff2;base64,${FONT_BOLD}) format("woff2"); }
+  text { font-family: "ZKG", "Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", sans-serif; fill: #111111; font-size: 16px; }
+  .h2 { font-size: 34px; font-weight: 700; letter-spacing: 0.025em; }
+  .h3 { font-size: 21.6px; font-weight: 700; letter-spacing: 0.025em; }
+  .big { font-size: 30px; font-weight: 700; }
+  .strong { font-size: 16.8px; font-weight: 700; }
+  .body { font-size: 15px; fill-opacity: 0.7; }
+  .meta { font-size: 12px; fill-opacity: 0.5; font-variant-numeric: tabular-nums; }
+  .ink { fill: #111111; }
+  .line { stroke: #111111; stroke-width: 2; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+  .area { fill: #111111; fill-opacity: 0.05; }
   .rule { stroke: #111111; stroke-opacity: 0.1; }
-  .acc { fill: #a60a0a; }
-  .acc-line { stroke: #a60a0a; fill: none; stroke-width: 2; stroke-linejoin: round; }
-  .acc-area { fill: #a60a0a; fill-opacity: 0.1; }
   .track { fill: #111111; fill-opacity: 0.05; }
   @media (prefers-color-scheme: dark) {
-    text { fill: #e6edf3; }
+    text, .ink { fill: #e6edf3; }
+    .line { stroke: #e6edf3; }
+    .area { fill: #e6edf3; fill-opacity: 0.08; }
     .rule { stroke: #e6edf3; stroke-opacity: 0.15; }
-    .acc { fill: #e04848; }
-    .acc-line { stroke: #e04848; }
-    .acc-area { fill: #e04848; fill-opacity: 0.15; }
     .track { fill: #e6edf3; fill-opacity: 0.08; }
   }
 `;
+
+const X = 8; // 左端。カードどうしの見出しの位置をそろえる
 
 function svg(width, height, label, body) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}">
@@ -198,35 +210,31 @@ ${body}
 `;
 }
 
-// 横棒: 端を丸めるのは値の側だけ
-function hBar(x, y, w, h) {
-  if (w <= 0) return "";
-  const r = Math.min(4, h / 2, w);
-  return `<path class="acc" d="M${x},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h - r} Q${x + w},${y + h} ${x + w - r},${y + h} H${x} Z"/>`;
-}
+const rect = (cls, x, y, w, h, r) => (w > 0 && h > 0 ? `<rect class="${cls}" x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/>` : "");
 
 // 縦棒: 上だけ丸め、下は基線にそろえる
 function vBar(x, base, w, h) {
   if (h <= 0) return "";
-  const r = Math.min(4, w / 2, h);
+  const r = Math.min(3, w / 2, h);
   const top = base - h;
-  return `<path class="acc" d="M${x},${base} V${top + r} Q${x},${top} ${x + r},${top} H${x + w - r} Q${x + w},${top} ${x + w},${top + r} V${base} Z"/>`;
+  return `<path class="ink" d="M${x},${base} V${top + r} Q${x},${top} ${x + r},${top} H${x + w - r} Q${x + w},${top} ${x + w},${top + r} V${base} Z"/>`;
 }
 
 function summaryCard(d) {
   const W = 840;
-  const H = 240;
+  const H = 260;
   const years = Math.max(0, Math.floor((Date.now() - d.createdAt) / (365.25 * 24 * 3600 * 1000)));
   const stats = [
     [fmt(d.totalContributions), "contributions"],
     [String(d.publicRepos), "public repos"],
     [years === 0 ? "< 1" : String(years), years === 1 ? "year on GitHub" : "years on GitHub"],
   ];
-  let body = `<text class="title" x="24" y="40">Contributions</text>`;
+  let body = `<text class="h2" x="${X}" y="44">Contributions</text>`;
   stats.forEach(([v, l], i) => {
-    const y = 92 + i * 52;
-    body += `<text class="big num" x="24" y="${y}">${esc(v)}</text>`;
-    body += `<text class="muted" x="24" y="${y + 16}">${esc(l)}</text>`;
+    const y = 76 + i * 60;
+    body += `<line class="rule" x1="${X}" x2="210" y1="${y}" y2="${y}"/>`;
+    body += `<text class="big" x="${X}" y="${y + 34}">${esc(v)}</text>`;
+    body += `<text class="meta" x="${X}" y="${y + 52}">${esc(l)}</text>`;
   });
 
   // 過去1年を週ごとに合計した面グラフ
@@ -235,113 +243,115 @@ function summaryCard(d) {
     const chunk = d.days.slice(i, i + 7);
     weeks.push({ date: chunk[0].date, count: chunk.reduce((s, x) => s + x.contributionCount, 0) });
   }
-  const px = 290;
-  const pw = W - px - 56;
-  const py = 46;
-  const ph = 150;
+  const px = 270;
+  const pw = W - px - 44;
+  const py = 84;
+  const ph = 132;
   const max = niceMax(Math.max(1, ...weeks.map((w) => w.count)));
   const xAt = (i) => px + (pw * i) / Math.max(1, weeks.length - 1);
   const yAt = (v) => py + ph - (ph * v) / max;
-  body += `<text class="muted" x="${px + pw}" y="30" text-anchor="end">contributions in the last year (weekly)</text>`;
+  body += `<text class="meta" x="${px}" y="64">per week · last year</text>`;
   for (let t = 0; t <= 4; t++) {
     const v = (max * t) / 4;
     const y = yAt(v);
     body += `<line class="rule" x1="${px}" x2="${px + pw}" y1="${y}" y2="${y}"/>`;
-    body += `<text class="muted num" x="${px + pw + 8}" y="${y + 4}">${fmt(v)}</text>`;
+    body += `<text class="meta" x="${px + pw + 8}" y="${y + 4}">${fmt(v)}</text>`;
   }
   const pts = weeks.map((w, i) => `${xAt(i).toFixed(1)},${yAt(w.count).toFixed(1)}`);
-  body += `<path class="acc-area" d="M${px},${py + ph} L${pts.join(" L")} L${px + pw},${py + ph} Z"/>`;
-  body += `<path class="acc-line" d="M${pts.join(" L")}"/>`;
+  body += `<path class="area" d="M${px},${py + ph} L${pts.join(" L")} L${px + pw},${py + ph} Z"/>`;
+  body += `<path class="line" d="M${pts.join(" L")}"/>`;
   // 月の目盛り (2か月おき)
   let lastMonth = "";
   weeks.forEach((w, i) => {
     const m = w.date.slice(0, 7);
     if (m === lastMonth) return;
     lastMonth = m;
-    const month = Number(m.slice(5));
-    if (i === 0 || month % 2 !== 1) return;
-    body += `<text class="muted num" x="${xAt(i)}" y="${py + ph + 20}" text-anchor="middle">${m.slice(2, 4)}/${m.slice(5)}</text>`;
+    if (i === 0 || Number(m.slice(5)) % 2 !== 1) return;
+    body += `<text class="meta" x="${xAt(i)}" y="${py + ph + 20}" text-anchor="middle">${m.slice(0, 4)}.${m.slice(5)}</text>`;
   });
-  return svg(W, H, `${d.name}: ${d.totalContributions} contributions, ${d.publicRepos} public repos`, body);
+  return svg(W, H, `Contributions: ${d.totalContributions} contributions, ${d.publicRepos} public repos`, body);
 }
 
 function languagesCard(title, sub, map, unit) {
   const W = 410;
-  const H = 260;
+  const H = 290;
   const sorted = [...map.entries()].sort((a, b) => b[1] - a[1]);
   const top = sorted.slice(0, 5);
   const rest = sorted.slice(5).reduce((s, [, v]) => s + v, 0);
   if (rest > 0) top.push(["Other", rest]);
   const max = Math.max(1, ...top.map(([, v]) => v));
-  let body = `<text class="title" x="24" y="40">${esc(title)}</text>`;
-  body += `<text class="muted" x="24" y="60">${esc(sub)}</text>`;
-  const labelW = 110;
-  const barX = 24 + labelW;
-  const barMax = W - barX - 64;
+  let body = `<text class="h3" x="${X}" y="30">${esc(title)}</text>`;
+  body += `<text class="meta" x="${X}" y="52">${esc(sub)}</text>`;
+  const right = W - 16;
   top.forEach(([name, v], i) => {
-    const y = 90 + i * 28;
-    body += `<text class="body" x="24" y="${y + 13}">${esc(name)}</text>`;
-    body += hBar(barX, y + 2, (barMax * v) / max, 14);
-    body += `<text class="value num" x="${barX + (barMax * v) / max + 8}" y="${y + 14}">${fmt(v)}</text>`;
+    const y = 70 + i * 36;
+    body += `<text class="strong" x="${X}" y="${y + 22}">${esc(name)}</text>`;
+    body += `<text class="meta" x="${right}" y="${y + 22}" text-anchor="end">${fmt(v)} ${unit}</text>`;
+    // 名前と数のあいだに細い棒を置く
+    const bx = 140;
+    const bw = right - 84 - bx;
+    body += rect("track", bx, y + 15, bw, 4, 2);
+    body += rect("ink", bx, y + 15, (bw * v) / max, 4, 2);
+    body += `<line class="rule" x1="${X}" x2="${right}" y1="${y + 36}" y2="${y + 36}"/>`;
   });
-  if (top.length === 0) body += `<text class="muted" x="24" y="100">no data</text>`;
-  return svg(W, H, `${title}: ${top.map(([n, v]) => `${n} ${v} ${unit}`).join(", ")}`, body);
+  if (top.length === 0) body += `<text class="meta" x="${X}" y="90">no data</text>`;
+  return svg(W, H, `${title} (${sub}): ${top.map(([n, v]) => `${n} ${v} ${unit}`).join(", ")}`, body);
 }
 
 function statsCard(d) {
   const W = 410;
-  const H = 260;
+  const H = 290;
   const rows = [
-    ["Total Stars", d.stars],
-    ["Total Commits", d.totalCommits],
-    ["Total PRs", d.prs],
-    ["Total Issues", d.issues],
+    ["Stars", d.stars],
+    ["Commits", d.totalCommits],
+    ["Pull Requests", d.prs],
+    ["Issues", d.issues],
     ["Contributed to", d.contributedTo],
   ];
-  let body = `<text class="title" x="24" y="40">Stats</text>`;
-  body += `<text class="muted" x="24" y="60">public activity</text>`;
+  const right = W - 16;
+  let body = `<text class="h3" x="${X}" y="30">Stats</text>`;
+  body += `<text class="meta" x="${X}" y="52">public activity · all time</text>`;
   rows.forEach(([label, v], i) => {
-    const y = 76 + i * 34;
-    body += `<text class="body" x="24" y="${y + 22}">${label}</text>`;
-    body += `<text class="value num" x="${W - 24}" y="${y + 22}" text-anchor="end">${fmt(v)}</text>`;
-    if (i < rows.length - 1) body += `<line class="rule" x1="24" x2="${W - 24}" y1="${y + 34}" y2="${y + 34}"/>`;
+    const y = 70 + i * 36;
+    body += `<text class="body" x="${X}" y="${y + 22}">${label}</text>`;
+    body += `<text class="strong" x="${right}" y="${y + 22}" text-anchor="end">${fmt(v)}</text>`;
+    body += `<line class="rule" x1="${X}" x2="${right}" y1="${y + 36}" y2="${y + 36}"/>`;
   });
   return svg(W, H, `Stats: ${rows.map(([l, v]) => `${l} ${v}`).join(", ")}`, body);
 }
 
 function hoursCard(hours) {
   const W = 410;
-  const H = 260;
-  const px = 52;
-  const pw = W - px - 24;
-  const py = 80;
-  const ph = 130;
+  const H = 290;
+  const px = 40;
+  const pw = W - px - 16;
+  const py = 84;
+  const ph = 160;
   const max = niceMax(Math.max(1, ...hours));
   const slot = pw / 24;
-  const bw = slot - 2; // 隣の棒との間に 2px のすき間
-  let body = `<text class="title" x="24" y="40">Commits (UTC +${UTC_OFFSET}:00)</text>`;
-  body += `<text class="muted" x="24" y="60">per hour of day · last year</text>`;
+  const bw = slot - 3; // 隣の棒とのすき間
+  let body = `<text class="h3" x="${X}" y="30">Commits</text>`;
+  body += `<text class="meta" x="${X}" y="52">per hour of day (UTC+${UTC_OFFSET}) · last year</text>`;
   for (let t = 0; t <= 4; t++) {
-    const v = (max * t) / 4;
     const y = py + ph - (ph * t) / 4;
     body += `<line class="rule" x1="${px}" x2="${px + pw}" y1="${y}" y2="${y}"/>`;
-    body += `<text class="muted num" x="${px - 8}" y="${y + 4}" text-anchor="end">${fmt(v)}</text>`;
+    body += `<text class="meta" x="${px - 8}" y="${y + 4}" text-anchor="end">${fmt((max * t) / 4)}</text>`;
   }
   hours.forEach((v, h) => {
-    body += vBar(px + h * slot + 1, py + ph, bw, (ph * v) / max);
+    body += vBar(px + h * slot + 1.5, py + ph, bw, (ph * v) / max);
   });
   for (const h of [0, 6, 12, 18, 23]) {
-    body += `<text class="muted num" x="${px + h * slot + slot / 2}" y="${py + ph + 18}" text-anchor="middle">${h}</text>`;
+    body += `<text class="meta" x="${px + h * slot + slot / 2}" y="${py + ph + 20}" text-anchor="middle">${h}</text>`;
   }
-  return svg(W, H, `Commits per hour (UTC+${UTC_OFFSET}): ${hours.join(", ")}`, body);
+  return svg(W, H, `Commits per hour of day (UTC+${UTC_OFFSET}): ${hours.join(", ")}`, body);
 }
 
 const data = await fetchData();
 await mkdir(OUT, { recursive: true });
 const cards = {
   "summary.svg": summaryCard(data),
-  "languages-repo.svg": languagesCard("Top Languages", "by repo", data.repoLanguages, "repos"),
-  "languages-commit.svg": languagesCard("Top Languages", "by commit · last year", data.commitLanguages, "commits"),
+  "languages-repo.svg": languagesCard("Languages", "by repository", data.repoLanguages, "repos"),
+  "languages-commit.svg": languagesCard("Languages", "by commit · last year", data.commitLanguages, "commits"),
   "stats.svg": statsCard(data),
   "commits-hour.svg": hoursCard(data.hours),
 };
