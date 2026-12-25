@@ -30,7 +30,10 @@ async function fetchData() {
         id name login createdAt
         pullRequests { totalCount }
         issues { totalCount }
-        repositoriesContributedTo(contributionTypes: [COMMIT, PULL_REQUEST, ISSUE, REPOSITORY]) { totalCount }
+        repositoriesContributedTo(first: 100, contributionTypes: [COMMIT, PULL_REQUEST, ISSUE, REPOSITORY]) {
+          totalCount
+          nodes { nameWithOwner }
+        }
         contributionsCollection {
           contributionYears
           contributionCalendar { weeks { contributionDays { date contributionCount } } }
@@ -41,17 +44,17 @@ async function fetchData() {
   );
   const user = base.user;
 
-  // 公開・自分の・フォークでないリポジトリ
+  // 自分の・フォークでないリポジトリ (repo スコープがあれば private も含まれる)
   const repos = [];
   let cursor = null;
   do {
     const d = await gql(
       `query($login: String!, $after: String) {
         user(login: $login) {
-          repositories(first: 100, after: $after, ownerAffiliations: OWNER, privacy: PUBLIC, isFork: false) {
+          repositories(first: 100, after: $after, ownerAffiliations: OWNER, isFork: false) {
             totalCount
             pageInfo { hasNextPage endCursor }
-            nodes { stargazerCount }
+            nodes { stargazerCount isPrivate }
           }
         }
       }`,
@@ -61,6 +64,29 @@ async function fetchData() {
     repos.push(...page.nodes);
     cursor = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
   } while (cursor);
+  const privateRepos = repos.filter((r) => r.isPrivate).length;
+
+  // private リポジトリ (コミット集計用)。権限がないトークンでは 0 件になり公開のみの動作になる
+  const privateNodes = [];
+  let pcursor = null;
+  do {
+    const d = await gql(
+      `query($login: String!, $after: String) {
+        user(login: $login) {
+          repositories(first: 100, after: $after, ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER], privacy: PRIVATE) {
+            pageInfo { hasNextPage endCursor }
+            nodes { name nameWithOwner owner { login } }
+          }
+        }
+      }`,
+      { login: USER, after: pcursor },
+    );
+    const page = d.user.repositories;
+    privateNodes.push(...page.nodes);
+    pcursor = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+  } while (pcursor);
+  const privRepos = [...new Map(privateNodes.map((r) => [r.nameWithOwner, r])).values()];
+  const hasPrivate = privateRepos > 0 || privRepos.length > 0;
 
   // 年ごとのコントリビューションとコミット数の合計
   const years = user.contributionsCollection.contributionYears;
@@ -69,68 +95,140 @@ async function fetchData() {
       (y) => `y${y}: contributionsCollection(from: "${y}-01-01T00:00:00Z", to: "${y}-12-31T23:59:59Z") {
         totalCommitContributions restrictedContributionsCount
         contributionCalendar { totalContributions }
+        commitContributionsByRepository(maxRepositories: 100) { repository { nameWithOwner isPrivate } }
       }`,
     )
     .join("\n");
   const yearData = (await gql(`query($login: String!) { user(login: $login) { ${yearQuery} } }`, { login: USER })).user;
+  // commitContributionsByRepository のリポジトリ名は private との二重計上を避けるためだけに使い、出力には出さない
+  const yearSets = {};
   let totalContributions = 0;
   let totalCommits = 0;
   for (const y of years) {
-    totalContributions += yearData[`y${y}`].contributionCalendar.totalContributions;
-    totalCommits += yearData[`y${y}`].totalCommitContributions;
+    const yd = yearData[`y${y}`];
+    totalContributions += yd.contributionCalendar.totalContributions;
+    totalCommits += yd.totalCommitContributions;
+    yearSets[y] = new Set(yd.commitContributionsByRepository.map((c) => c.repository.nameWithOwner));
   }
 
   // 過去1年のコミット: 時間帯を数える (各リポジトリの既定ブランチのみ)
-  const since = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString();
+  const sinceMs = Date.now() - 365 * 24 * 60 * 60 * 1000;
+  const since = new Date(sinceMs).toISOString();
   const contributed = await gql(
     `query($login: String!) {
       user(login: $login) {
         contributionsCollection {
           commitContributionsByRepository(maxRepositories: 100) {
-            repository { name owner { login } }
+            repository { name nameWithOwner owner { login } }
           }
         }
       }
     }`,
     { login: USER },
   );
-  const hours = Array(24).fill(0);
-  for (const { repository: r } of contributed.user.contributionsCollection.commitContributionsByRepository) {
-    let after = null;
-    do {
-      const d = await gql(
-        `query($owner: String!, $name: String!, $author: ID!, $since: GitTimestamp!, $after: String) {
-          repository(owner: $owner, name: $name) {
-            defaultBranchRef { target { ... on Commit {
-              history(first: 100, after: $after, since: $since, author: { id: $author }) {
-                pageInfo { hasNextPage endCursor }
-                nodes { committedDate }
-              }
-            } } }
-          }
-        }`,
-        { owner: r.owner.login, name: r.name, author: user.id, since, after },
-      );
-      const history = d.repository?.defaultBranchRef?.target?.history;
-      if (!history) break;
-      for (const { committedDate } of history.nodes) {
-        hours[(new Date(committedDate).getUTCHours() + UTC_OFFSET) % 24] += 1;
-      }
-      after = history.pageInfo.hasNextPage ? history.pageInfo.endCursor : null;
-    } while (after);
+  const lastYearRepos = contributed.user.contributionsCollection.commitContributionsByRepository;
+  const lastYearSet = new Set(lastYearRepos.map((c) => c.repository.nameWithOwner));
+
+  // 週次グラフ用の日別マップ。private のコミットをここに足す
+  const dayCounts = new Map();
+  for (const w of user.contributionsCollection.contributionCalendar.weeks) {
+    for (const d of w.contributionDays) dayCounts.set(d.date, d.contributionCount);
   }
 
-  const days = user.contributionsCollection.contributionCalendar.weeks.flatMap((w) => w.contributionDays);
+  const hours = Array(24).fill(0);
+
+  // private リポジトリのコミットを既定ブランチの履歴から1パスで全期間分集計する
+  // (contributionsCollection に private が載らない設定でも取れる)
+  const committedExternalPrivateRepos = new Set();
+  const loginLower = user.login.toLowerCase();
+  for (const r of privRepos) {
+    let after = null;
+    const isExternal = r.owner.login.toLowerCase() !== loginLower;
+    try {
+      do {
+        const d = await gql(
+          `query($owner: String!, $name: String!, $author: ID!, $after: String) {
+            repository(owner: $owner, name: $name) {
+              defaultBranchRef { target { ... on Commit {
+                history(first: 100, after: $after, author: { id: $author }) {
+                  pageInfo { hasNextPage endCursor }
+                  nodes { committedDate }
+                }
+              } } }
+            }
+          }`,
+          { owner: r.owner.login, name: r.name, author: user.id, after },
+        );
+        const history = d.repository?.defaultBranchRef?.target?.history;
+        if (!history) break;
+        for (const { committedDate } of history.nodes) {
+          if (isExternal) committedExternalPrivateRepos.add(r.nameWithOwner);
+          const date = new Date(committedDate);
+          const y = date.getUTCFullYear();
+          if (!yearSets[y]?.has(r.nameWithOwner) && (yearData[`y${y}`]?.restrictedContributionsCount ?? 0) === 0) {
+            totalCommits += 1;
+            totalContributions += 1;
+          }
+          if (date.getTime() >= sinceMs && !lastYearSet.has(r.nameWithOwner)) {
+            const key = date.toISOString().slice(0, 10);
+            dayCounts.set(key, (dayCounts.get(key) ?? 0) + 1);
+            hours[(date.getUTCHours() + UTC_OFFSET) % 24] += 1;
+          }
+        }
+        after = history.pageInfo.hasNextPage ? history.pageInfo.endCursor : null;
+      } while (after);
+    } catch {
+      // 権限がない・空のリポジトリなどは飛ばす
+    }
+  }
+
+  for (const { repository: r } of lastYearRepos) {
+    let after = null;
+    try {
+      do {
+        const d = await gql(
+          `query($owner: String!, $name: String!, $author: ID!, $since: GitTimestamp!, $after: String) {
+            repository(owner: $owner, name: $name) {
+              defaultBranchRef { target { ... on Commit {
+                history(first: 100, after: $after, since: $since, author: { id: $author }) {
+                  pageInfo { hasNextPage endCursor }
+                  nodes { committedDate }
+                }
+              } } }
+            }
+          }`,
+          { owner: r.owner.login, name: r.name, author: user.id, since, after },
+        );
+        const history = d.repository?.defaultBranchRef?.target?.history;
+        if (!history) break;
+        for (const { committedDate } of history.nodes) {
+          hours[(new Date(committedDate).getUTCHours() + UTC_OFFSET) % 24] += 1;
+        }
+        after = history.pageInfo.hasNextPage ? history.pageInfo.endCursor : null;
+      } while (after);
+    } catch {
+      // 消えた・権限のないリポジトリは飛ばす
+    }
+  }
+
+  const days = user.contributionsCollection.contributionCalendar.weeks.flatMap((w) =>
+    w.contributionDays.map((d) => ({ date: d.date, contributionCount: dayCounts.get(d.date) ?? d.contributionCount })),
+  );
+
+  // 他人・Org 所有の private コントリビュート先も数える (重複は除く)
+  const contributedToSet = new Set(user.repositoriesContributedTo.nodes.map((n) => n.nameWithOwner));
+  const extraContributed = [...committedExternalPrivateRepos].filter((n) => !contributedToSet.has(n)).length;
 
   return {
     login: user.login,
     name: user.name ?? user.login,
     createdAt: new Date(user.createdAt),
-    publicRepos: repos.length,
+    repoCount: repos.length,
+    hasPrivate,
     stars: repos.reduce((s, r) => s + r.stargazerCount, 0),
     prs: user.pullRequests.totalCount,
     issues: user.issues.totalCount,
-    contributedTo: user.repositoriesContributedTo.totalCount,
+    contributedTo: user.repositoriesContributedTo.totalCount + extraContributed,
     totalContributions,
     totalCommits,
     days,
@@ -221,13 +319,14 @@ function summaryCard(d) {
   const W = 840;
   const H = 236;
   const years = Math.max(0, Math.floor((Date.now() - d.createdAt) / (365.25 * 24 * 3600 * 1000)));
+  const repoLabel = d.hasPrivate ? "repos" : "public repos";
   const stats = [
     [fmt(d.totalContributions), "contributions"],
-    [String(d.publicRepos), "public repos"],
+    [String(d.repoCount), repoLabel],
     [years === 0 ? "< 1" : String(years), years === 1 ? "year on GitHub" : "years on GitHub"],
   ];
   let body = `<text class="h3" x="${X}" y="30">Contributions</text>`;
-  body += `<text class="meta" x="${X}" y="52">public activity</text>`;
+  body += `<text class="meta" x="${X}" y="52">${esc(d.hasPrivate ? "public & private activity" : "public activity")}</text>`;
   stats.forEach(([v, l], i) => {
     const y = 70 + i * 52;
     body += `<text class="big" x="${X}" y="${y + 26}">${esc(v)}</text>`;
@@ -267,7 +366,7 @@ function summaryCard(d) {
     if (i === 0 || Number(m.slice(5)) % 2 !== 1) return;
     body += `<text class="meta" x="${xAt(i)}" y="${py + ph + 20}" text-anchor="middle">${m.slice(0, 4)}.${m.slice(5)}</text>`;
   });
-  return svg(W, H, `Contributions: ${d.totalContributions} contributions, ${d.publicRepos} public repos`, body);
+  return svg(W, H, `Contributions: ${d.totalContributions} contributions, ${d.repoCount} ${repoLabel}`, body);
 }
 
 function statsCard(d) {
@@ -282,7 +381,7 @@ function statsCard(d) {
   ];
   const right = W - 16;
   let body = `<text class="h3" x="${X}" y="30">Stats</text>`;
-  body += `<text class="meta" x="${X}" y="52">public activity · all time</text>`;
+  body += `<text class="meta" x="${X}" y="52">${esc(d.hasPrivate ? "public & private" : "public activity")} · all time</text>`;
   rows.forEach(([label, v], i) => {
     const y = 70 + i * 36;
     body += `<text class="body" x="${X}" y="${y + 22}">${label}</text>`;
